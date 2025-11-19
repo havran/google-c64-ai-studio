@@ -240,24 +240,17 @@ export const exportExecutable = (pixels: Uint8Array): Uint8Array => {
   // Data is appended at the next page boundary (e.g., $0900).
   
   // Basic Header: 10 SYS 2061 ($080D)
+  // $0801: 0B 08 0A 00 9E 32 30 36 31 00 00 00
   const basicHeader = [
-    0x01, 0x08,                         // Load Address $0801
+    0x01, 0x08,                         // Load Address $0801 (Indexes 0,1)
     0x0B, 0x08, 0x0A, 0x00, 0x9E, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00 // BASIC Line
   ];
-  
-  // 6502 Code at $080D
-  // We use a simple copy loop.
-  // Source Address (Data start): We will calculate this. Assumed $0900.
-  // Dest Addresses: Bitmap($6000), Screen($5C00), Color($D800)
-  
-  // Since writing a relocatable copier in JS array literals is prone to off-by-one errors, 
-  // we construct a simplified sequence.
+  // End of Basic program is at file index 13 ($080C). Next instruction $080D is at index 14.
   
   // Code Constants
-  const CODE_START = 0x080D;
   const DATA_START = 0x0900; // We will pad 0s until here
   
-  // Viewer Assembly Opcodes:
+  // Viewer Assembly Opcodes at $080D:
   // SEI
   // LDA #$3B, STA $D011 (Screen On, Bitmap On)
   // LDA #$18, STA $D016 (Multicolor)
@@ -267,10 +260,6 @@ export const exportExecutable = (pixels: Uint8Array): Uint8Array => {
   // LDA Data+10000, STA $D020, STA $D021 (Background)
   // JMP *
   
-  // To avoid complex loop generation, we use a loop that copies 256 bytes X times.
-  // We need to copy ~10KB.
-  
-  // Let's use a compact generic copier stub.
   // Zero Page usage: $FB/$FC (Src), $FD/$FE (Dst)
   
   const asmRoutine = [
@@ -283,8 +272,8 @@ export const exportExecutable = (pixels: Uint8Array): Uint8Array => {
      // Set BG Color (Last byte of data)
      // DATA_START + 10000 = $0900 + $2710 = $3010
      0xAD, 0x10, 0x30,             // LDA $3010 (Hardcoded Data End)
-     0x8D, 0x20, 0xD0,             // STA $D020
-     0x8D, 0x21, 0xD0,             // STA $D021
+     0x8D, 0x20, 0xD0,             // STA $D020 (Border)
+     0x8D, 0x21, 0xD0,             // STA $D021 (Background)
 
      // --- Copy Bitmap ($6000 <- $0900, Len $1F40) ---
      // Init Pointers
@@ -334,38 +323,31 @@ export const exportExecutable = (pixels: Uint8Array): Uint8Array => {
      0x4C, 0x68, 0x08              // JMP $0868 (Approx, adjust to current PC)
   ];
   
-  // Fixup JMP instruction to point to itself
-  // Current asm length calculation:
-  // Header: 14 bytes
-  // ASM body roughly 80 bytes.
-  // Let's pad ASM to $0900 carefully.
+  const totalHeaderSize = DATA_START - 0x0801; // 255 bytes
+  const output = new Uint8Array(2 + totalHeaderSize + rawData.length);
   
-  const totalHeaderSize = DATA_START - 0x0801; // 255 bytes total
-  const output = new Uint8Array(totalHeaderSize + rawData.length);
-  
-  // Fill with NOPS or Zeros
+  // Fill header area with NOPs or Zeros
   output.fill(0xEA); // NOP
   
   // Write Basic Header
   output.set(basicHeader, 0);
   
   // Write ASM Code
-  // We need to fix the JMP address at the end of asmRoutine
-  // The ASM starts at 0x080D (offset 12 in file). 
-  // The JMP is the last 3 bytes.
-  // Let's just use a relative branch "FE" (JMP *) is 4C + addr.
-  // Easier: 4C [CurrentAddr] [CurrentAddrHi]
-  const asmStartOffset = 12;
+  // Header is 14 bytes. Code starts at Index 14 ($080D)
+  const asmStartOffset = 14;
   output.set(asmRoutine, asmStartOffset);
   
-  // Patch the infinite loop JMP address
-  const jmpOffset = asmStartOffset + asmRoutine.length - 2;
-  const jmpTarget = 0x080D + asmRoutine.length - 3; // Address of the JMP instruction
+  // Patch the infinite loop JMP address to point to itself
+  const jmpOffset = asmStartOffset + asmRoutine.length - 2; // Position of address LSB
+  const jmpTarget = 0x080D + asmRoutine.length - 3; // Address of JMP Opcode
   output[jmpOffset] = jmpTarget & 0xFF;
   output[jmpOffset + 1] = (jmpTarget >> 8) & 0xFF;
 
-  // Write Data at $0900 (Offset = 0x0900 - 0x0801 = 255)
-  const dataOffset = DATA_START - 0x0801;
+  // Write Data at $0900
+  // File Index calculation:
+  // Address $0801 is at Index 2.
+  // Address $0900 is at Index 2 + ($0900 - $0801) = 2 + 255 = 257.
+  const dataOffset = 2 + (DATA_START - 0x0801);
   output.set(rawData, dataOffset);
   
   return output;
