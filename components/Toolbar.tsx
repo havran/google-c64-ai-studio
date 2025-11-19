@@ -8,6 +8,7 @@ interface ToolbarProps {
   onUndo: () => void;
   onRedo: () => void;
   onSave: () => void;
+  onExportExe: () => void;
   onLoad: (e: React.ChangeEvent<HTMLInputElement>) => void;
   canUndo: boolean;
   canRedo: boolean;
@@ -21,6 +22,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
   onUndo,
   onRedo,
   onSave,
+  onExportExe,
   onLoad,
   canUndo,
   canRedo,
@@ -67,7 +69,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
         
         <label
           className="p-2 rounded text-center text-xl bg-[#444] text-[#AAFFEE] hover:bg-[#0088FF] hover:text-white transition-colors cursor-pointer block"
-          title="Load .PRG (Koala Format)"
+          title="Import .PRG/.KOA (Koala Format)"
         >
           📂
           <input 
@@ -78,13 +80,22 @@ const Toolbar: React.FC<ToolbarProps> = ({
           />
         </label>
 
-        <button
-          onClick={onSave}
-          className="p-2 rounded text-center text-xl bg-[#444] text-[#AAFFEE] hover:bg-[#0088FF] hover:text-white transition-colors"
-          title="Export as .PRG (Koala Format)"
-        >
-          💾
-        </button>
+        <div className="flex gap-1 w-full">
+          <button
+            onClick={onSave}
+            className="flex-1 p-2 rounded text-center text-lg bg-[#444] text-[#AAFFEE] hover:bg-[#0088FF] hover:text-white transition-colors"
+            title="Export Raw Koala Data (.prg)"
+          >
+            💾
+          </button>
+          <button
+            onClick={onExportExe}
+            className="flex-1 p-2 rounded text-center text-lg bg-[#444] text-[#FF7777] hover:bg-[#CC44CC] hover:text-white transition-colors font-bold"
+            title="Export Self-Running Executable (.prg)"
+          >
+            ▶
+          </button>
+        </div>
         
         <button
           onClick={onUndo}

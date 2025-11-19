@@ -229,6 +229,148 @@ export const importFromKoala = (data: Uint8Array): Uint8Array => {
   return pixels;
 };
 
+// Creates a self-running PRG by prepending a 6502 viewer stub to the raw Koala data
+export const exportExecutable = (pixels: Uint8Array): Uint8Array => {
+  // 1. Get Raw Data (Strip load address $00 $60)
+  const koalaWithHeader = exportToKoala(pixels);
+  const rawData = koalaWithHeader.slice(2);
+  
+  // 2. Define 6502 Viewer Code (Loads at $0801)
+  // This stub sets up VIC-II bank 1 ($4000-$7FFF), puts Bitmap at $6000, Screen at $5C00, Color at $D800.
+  // Data is appended at the next page boundary (e.g., $0900).
+  
+  // Basic Header: 10 SYS 2061 ($080D)
+  const basicHeader = [
+    0x01, 0x08,                         // Load Address $0801
+    0x0B, 0x08, 0x0A, 0x00, 0x9E, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00 // BASIC Line
+  ];
+  
+  // 6502 Code at $080D
+  // We use a simple copy loop.
+  // Source Address (Data start): We will calculate this. Assumed $0900.
+  // Dest Addresses: Bitmap($6000), Screen($5C00), Color($D800)
+  
+  // Since writing a relocatable copier in JS array literals is prone to off-by-one errors, 
+  // we construct a simplified sequence.
+  
+  // Code Constants
+  const CODE_START = 0x080D;
+  const DATA_START = 0x0900; // We will pad 0s until here
+  
+  // Viewer Assembly Opcodes:
+  // SEI
+  // LDA #$3B, STA $D011 (Screen On, Bitmap On)
+  // LDA #$18, STA $D016 (Multicolor)
+  // LDA #$78, STA $D018 (Bitmap $6000, Screen $5C00 - offset relative to bank 1)
+  // LDA #$02, STA $DD00 (VIC Bank 1: $4000-$7FFF)
+  // ... Copy Logic ...
+  // LDA Data+10000, STA $D020, STA $D021 (Background)
+  // JMP *
+  
+  // To avoid complex loop generation, we use a loop that copies 256 bytes X times.
+  // We need to copy ~10KB.
+  
+  // Let's use a compact generic copier stub.
+  // Zero Page usage: $FB/$FC (Src), $FD/$FE (Dst)
+  
+  const asmRoutine = [
+     0x78,                         // SEI
+     0xA9, 0x3B, 0x8D, 0x11, 0xD0, // LDA #$3B STA $D011
+     0xA9, 0x18, 0x8D, 0x16, 0xD0, // LDA #$18 STA $D016
+     0xA9, 0x78, 0x8D, 0x18, 0xD0, // LDA #$78 STA $D018
+     0xA9, 0x02, 0x8D, 0x00, 0xDD, // LDA #$02 STA $DD00 (Bank 1)
+     
+     // Set BG Color (Last byte of data)
+     // DATA_START + 10000 = $0900 + $2710 = $3010
+     0xAD, 0x10, 0x30,             // LDA $3010 (Hardcoded Data End)
+     0x8D, 0x20, 0xD0,             // STA $D020
+     0x8D, 0x21, 0xD0,             // STA $D021
+
+     // --- Copy Bitmap ($6000 <- $0900, Len $1F40) ---
+     // Init Pointers
+     0xA9, 0x00, 0x85, 0xFB,       // LDA #00 STA $FB (Src Lo)
+     0xA9, 0x09, 0x85, 0xFC,       // LDA #09 STA $FC (Src Hi)
+     0xA9, 0x00, 0x85, 0xFD,       // LDA #00 STA $FD (Dst Lo)
+     0xA9, 0x60, 0x85, 0xFE,       // LDA #60 STA $FE (Dst Hi - $6000)
+     
+     // Copy Loop (32 pages covers 8192 bytes, enough for 8000)
+     0xA2, 0x20,                   // LDX #$20 (32 pages)
+     0xA0, 0x00,                   // LDY #0
+     // Loop:
+     0xB1, 0xFB,                   // LDA (Src), Y
+     0x91, 0xFD,                   // STA (Dst), Y
+     0xC8,                         // INY
+     0xD0, 0xF9,                   // BNE Loop
+     0xE6, 0xFC,                   // INC Src Hi
+     0xE6, 0xFE,                   // INC Dst Hi
+     0xCA,                         // DEX
+     0xD0, 0xF2,                   // BNE Loop
+     
+     // --- Copy Screen ($5C00 <- $0900 + 8000 = $2840) ---
+     // $0900 + $1F40 = $2840
+     0xA9, 0x40, 0x85, 0xFB,       // LDA #$40 STA Src Lo
+     0xA9, 0x28, 0x85, 0xFC,       // LDA #$28 STA Src Hi
+     0xA9, 0x00, 0x85, 0xFD,       // LDA #00 STA Dst Lo
+     0xA9, 0x5C, 0x85, 0xFE,       // LDA #$5C STA Dst Hi ($5C00)
+     
+     0xA2, 0x04,                   // LDX #4 (4 pages = 1024 bytes)
+     0xA0, 0x00,                   // LDY #0
+     // Loop2:
+     0xB1, 0xFB, 0x91, 0xFD, 0xC8, 0xD0, 0xF9, 0xE6, 0xFC, 0xE6, 0xFE, 0xCA, 0xD0, 0xF2,
+
+     // --- Copy Color ($D800 <- $0900 + 9000 = $2C28) ---
+     // $0900 + $2328 = $2C28
+     0xA9, 0x28, 0x85, 0xFB,       // LDA #$28 STA Src Lo
+     0xA9, 0x2C, 0x85, 0xFC,       // LDA #$2C STA Src Hi
+     0xA9, 0x00, 0x85, 0xFD,       // LDA #00 STA Dst Lo
+     0xA9, 0xD8, 0x85, 0xFE,       // LDA #$D8 STA Dst Hi ($D800)
+     
+     0xA2, 0x04,                   // LDX #4
+     0xA0, 0x00,                   // LDY #0
+     // Loop3:
+     0xB1, 0xFB, 0x91, 0xFD, 0xC8, 0xD0, 0xF9, 0xE6, 0xFC, 0xE6, 0xFE, 0xCA, 0xD0, 0xF2,
+     
+     // Infinite Loop
+     0x4C, 0x68, 0x08              // JMP $0868 (Approx, adjust to current PC)
+  ];
+  
+  // Fixup JMP instruction to point to itself
+  // Current asm length calculation:
+  // Header: 14 bytes
+  // ASM body roughly 80 bytes.
+  // Let's pad ASM to $0900 carefully.
+  
+  const totalHeaderSize = DATA_START - 0x0801; // 255 bytes total
+  const output = new Uint8Array(totalHeaderSize + rawData.length);
+  
+  // Fill with NOPS or Zeros
+  output.fill(0xEA); // NOP
+  
+  // Write Basic Header
+  output.set(basicHeader, 0);
+  
+  // Write ASM Code
+  // We need to fix the JMP address at the end of asmRoutine
+  // The ASM starts at 0x080D (offset 12 in file). 
+  // The JMP is the last 3 bytes.
+  // Let's just use a relative branch "FE" (JMP *) is 4C + addr.
+  // Easier: 4C [CurrentAddr] [CurrentAddrHi]
+  const asmStartOffset = 12;
+  output.set(asmRoutine, asmStartOffset);
+  
+  // Patch the infinite loop JMP address
+  const jmpOffset = asmStartOffset + asmRoutine.length - 2;
+  const jmpTarget = 0x080D + asmRoutine.length - 3; // Address of the JMP instruction
+  output[jmpOffset] = jmpTarget & 0xFF;
+  output[jmpOffset + 1] = (jmpTarget >> 8) & 0xFF;
+
+  // Write Data at $0900 (Offset = 0x0900 - 0x0801 = 255)
+  const dataOffset = DATA_START - 0x0801;
+  output.set(rawData, dataOffset);
+  
+  return output;
+};
+
 export const downloadFile = (data: Uint8Array, filename: string) => {
   const blob = new Blob([data], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);

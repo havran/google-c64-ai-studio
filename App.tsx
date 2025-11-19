@@ -5,7 +5,7 @@ import Toolbar from './components/Toolbar';
 import Palette from './components/Palette';
 import AiPanel from './components/AiPanel';
 import { processImageToC64, floodFill } from './utils/imageProcessing';
-import { exportToKoala, importFromKoala, downloadFile } from './utils/c64Exporter';
+import { exportToKoala, importFromKoala, exportExecutable, downloadFile } from './utils/c64Exporter';
 
 const App: React.FC = () => {
   // Editor State
@@ -53,8 +53,15 @@ const App: React.FC = () => {
 
   // --- File IO ---
   const handleSave = () => {
+    // Saves raw Koala format (standard for editors)
     const prgData = exportToKoala(pixels);
-    downloadFile(prgData, 'image.prg');
+    downloadFile(prgData, 'c64_image.koa.prg');
+  };
+
+  const handleExportExe = () => {
+    // Saves executable PRG (standard for running)
+    const exeData = exportExecutable(pixels);
+    downloadFile(exeData, 'c64_image_run.prg');
   };
 
   const handleLoad = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -288,6 +295,7 @@ const App: React.FC = () => {
         onUndo={undo}
         onRedo={redo}
         onSave={handleSave}
+        onExportExe={handleExportExe}
         onLoad={handleLoad}
         canUndo={historyIndex > 0}
         canRedo={historyIndex < history.length - 1}
