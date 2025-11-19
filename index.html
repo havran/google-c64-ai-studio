@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>C64 Pixel Studio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+      
+      body {
+        font-family: 'Share Tech Mono', monospace;
+        background-color: #1a1a1a;
+        color: #e0e0e0;
+        overflow: hidden; /* Prevent scroll on body, let app handle it */
+      }
+      
+      /* Custom scrollbar for a tech feel */
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #2d2d2d; 
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #555; 
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #777; 
+      }
+      
+      .canvas-grid-bg {
+        background-image: 
+          linear-gradient(45deg, #222 25%, transparent 25%), 
+          linear-gradient(-45deg, #222 25%, transparent 25%), 
+          linear-gradient(45deg, transparent 75%, #222 75%), 
+          linear-gradient(-45deg, transparent 75%, #222 75%);
+        background-size: 20px 20px;
+        background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+      }
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+    "react/": "https://aistudiocdn.com/react@^19.2.0/",
+    "react": "https://aistudiocdn.com/react@^19.2.0",
+    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.30.0"
+  }
+}
+</script>
+</head>
+  <body>
+    <div id="root" class="h-screen w-screen flex flex-col"></div>
+  </body>
+</html>
