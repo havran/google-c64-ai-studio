@@ -5,7 +5,7 @@ import Toolbar from './components/Toolbar';
 import Palette from './components/Palette';
 import AiPanel from './components/AiPanel';
 import { processImageToC64, floodFill } from './utils/imageProcessing';
-import { exportToKoala, downloadFile } from './utils/c64Exporter';
+import { exportToKoala, importFromKoala, downloadFile } from './utils/c64Exporter';
 
 const App: React.FC = () => {
   // Editor State
@@ -51,10 +51,33 @@ const App: React.FC = () => {
     }
   };
 
-  // --- Export ---
+  // --- File IO ---
   const handleSave = () => {
     const prgData = exportToKoala(pixels);
     downloadFile(prgData, 'image.prg');
+  };
+
+  const handleLoad = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+        try {
+            const buffer = event.target?.result as ArrayBuffer;
+            if (buffer) {
+                const data = new Uint8Array(buffer);
+                const newPixels = importFromKoala(data);
+                pushHistory(newPixels);
+            }
+        } catch (err) {
+            console.error("Failed to load file", err);
+            alert("Error loading file. Ensure it is a valid .prg (Koala) format.");
+        }
+    };
+    reader.readAsArrayBuffer(file);
+    // Reset input to allow reloading same file
+    e.target.value = '';
   };
 
   // --- Canvas Rendering ---
@@ -179,11 +202,6 @@ const App: React.FC = () => {
       }
       setIsDragging(false);
     } else {
-      // For Brush/Pencil/Eraser, we modify a temp buffer and commit on mouse up usually,
-      // but for real-time feel we update state. To avoid performance hits on React State,
-      // we could use a ref for the current stroke and only pushHistory on MouseUp.
-      // For simplicity here: we will update state directly but maybe throttle?
-      // Actually, let's work on a copy of pixels.
       const newPixels = new Uint8Array(pixels);
       drawLine(x, y, x, y, newPixels);
       setPixels(newPixels); // Visual update only, no history yet
@@ -218,8 +236,6 @@ const App: React.FC = () => {
   const handleMouseUp = () => {
     setIsDragging(false);
     setLastPos(null);
-    // Only push to history if we actually modified pixels (Pencil/Brush/Eraser)
-    // For now, we push every stroke end.
     if (activeTool !== ToolType.FILL && activeTool !== ToolType.EYEDROPPER && activeTool !== ToolType.PAN) {
         pushHistory(pixels);
     }
@@ -246,7 +262,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [historyIndex, history]); // Dependencies needed for undo/redo closure
+  }, [historyIndex, history]);
 
   // Initial history push
   useEffect(() => {
@@ -272,6 +288,7 @@ const App: React.FC = () => {
         onUndo={undo}
         onRedo={redo}
         onSave={handleSave}
+        onLoad={handleLoad}
         canUndo={historyIndex > 0}
         canRedo={historyIndex < history.length - 1}
         brushSize={brushSize}
@@ -291,7 +308,6 @@ const App: React.FC = () => {
             transformOrigin: 'center',
             width: '640px', // Display width (2x logical width * 2 for base scale)
             height: '400px', // Display height (2x logical height)
-            // Note: We use a fixed base display size of 640x400 for the 320x200 canvas to look retro chunky
           }}
         >
            <canvas

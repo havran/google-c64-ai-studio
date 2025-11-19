@@ -158,6 +158,77 @@ export const exportToKoala = (pixels: Uint8Array): Uint8Array => {
   return fileData;
 };
 
+export const importFromKoala = (data: Uint8Array): Uint8Array => {
+  let offset = 0;
+  // Koala format usually 10003 bytes (with load address) or 10001 bytes (raw)
+  if (data.length >= 10003) {
+    offset = 2; // Skip load address ($00 $60)
+  } else if (data.length === 10001) {
+    offset = 0;
+  } else {
+    throw new Error(`Invalid Koala file size: ${data.length} bytes (expected ~10003)`);
+  }
+
+  // Memory Map
+  const bitmap = data.slice(offset, offset + 8000);
+  const screenRam = data.slice(offset + 8000, offset + 9000);
+  const colorRam = data.slice(offset + 9000, offset + 10000);
+  const bgColor = data[offset + 10000] & 0x0F;
+
+  const pixels = new Uint8Array(EDITOR_WIDTH * EDITOR_HEIGHT);
+
+  // Koala bitmap is arranged in 40x25 blocks of 8x8 pixels (where each pixel is 2 bits)
+  // Total blocks = 1000
+  for (let blockIdx = 0; blockIdx < 1000; blockIdx++) {
+    const bx = blockIdx % 40;
+    const by = Math.floor(blockIdx / 40);
+
+    // Get Attributes
+    const screenByte = screenRam[blockIdx];
+    const colorByte = colorRam[blockIdx];
+
+    // Multicolor Bit Pairs:
+    // 00 = Background Color
+    // 01 = Screen RAM High Nibble
+    // 10 = Screen RAM Low Nibble
+    // 11 = Color RAM Low Nibble
+    const c00 = bgColor;
+    const c01 = (screenByte >> 4) & 0x0F;
+    const c10 = screenByte & 0x0F;
+    const c11 = colorByte & 0x0F;
+
+    // Process 8 rows of the block
+    for (let y = 0; y < 8; y++) {
+      const bitmapByte = bitmap[blockIdx * 8 + y];
+      
+      // Process 4 double-pixels per byte
+      for (let x = 0; x < 4; x++) {
+        // Extract 2-bit pattern. MSB is left-most pixel.
+        // x=0 -> shift 6, x=1 -> shift 4, etc.
+        const shift = (3 - x) * 2;
+        const pattern = (bitmapByte >> shift) & 0x03;
+        
+        let colorIndex = 0;
+        switch (pattern) {
+            case 0: colorIndex = c00; break;
+            case 1: colorIndex = c01; break;
+            case 2: colorIndex = c10; break;
+            case 3: colorIndex = c11; break;
+        }
+
+        const px = bx * 4 + x;
+        const py = by * 8 + y;
+        
+        if (px < EDITOR_WIDTH && py < EDITOR_HEIGHT) {
+           pixels[py * EDITOR_WIDTH + px] = colorIndex;
+        }
+      }
+    }
+  }
+  
+  return pixels;
+};
+
 export const downloadFile = (data: Uint8Array, filename: string) => {
   const blob = new Blob([data], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);

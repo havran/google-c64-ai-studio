@@ -8,6 +8,7 @@ interface ToolbarProps {
   onUndo: () => void;
   onRedo: () => void;
   onSave: () => void;
+  onLoad: (e: React.ChangeEvent<HTMLInputElement>) => void;
   canUndo: boolean;
   canRedo: boolean;
   brushSize: number;
@@ -20,6 +21,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
   onUndo,
   onRedo,
   onSave,
+  onLoad,
   canUndo,
   canRedo,
   brushSize,
@@ -62,6 +64,20 @@ const Toolbar: React.FC<ToolbarProps> = ({
 
       <div className="mt-auto flex flex-col gap-2 w-full px-2 pb-4">
         <div className="w-full border-b border-[#444] mb-2" />
+        
+        <label
+          className="p-2 rounded text-center text-xl bg-[#444] text-[#AAFFEE] hover:bg-[#0088FF] hover:text-white transition-colors cursor-pointer block"
+          title="Load .PRG (Koala Format)"
+        >
+          📂
+          <input 
+            type="file" 
+            accept=".prg,.koa,.kla"
+            onChange={onLoad}
+            className="hidden" 
+          />
+        </label>
+
         <button
           onClick={onSave}
           className="p-2 rounded text-center text-xl bg-[#444] text-[#AAFFEE] hover:bg-[#0088FF] hover:text-white transition-colors"
